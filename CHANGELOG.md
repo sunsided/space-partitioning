@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.6.0 - Unreleased
+
+### Added
+
+- Added R-Trees with the `rtree::RTree<T, N, M>` type, supporting any number of dimensions.
+  Entries can be inserted, removed and bulk-loaded; queries cover intersection, containment,
+  custom shapes (via `IntersectsWith`) and the nearest neighbor.
+
+### Changed
+
+- The crate now uses the Rust 2021 edition and requires Rust 1.73 or later.
+- Added dependencies on [num-traits](https://crates.io/crates/num-traits) and
+  [arrayvec](https://crates.io/crates/arrayvec).
+
 ## 0.5.0 - 2021-08-22
 
 ### Changed
