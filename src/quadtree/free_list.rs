@@ -13,6 +13,9 @@ where
     /// The number of live elements in the list.
     #[cfg(debug_assertions)]
     length: usize,
+    /// Tracks which slots are free, so that debug checks don't have to walk the free list.
+    #[cfg(any(debug_assertions, test))]
+    is_free: Vec<bool>,
     /// The actual data.
     data: Vec<FreeElement<T>>,
     /// The index of the the most recently freed element, or `SENTINEL` if no
@@ -38,6 +41,8 @@ where
             first_free: SENTINEL,
             #[cfg(debug_assertions)]
             length: 0,
+            #[cfg(any(debug_assertions, test))]
+            is_free: Vec::default(),
         }
     }
 }
@@ -61,19 +66,24 @@ where
 
             // Place the element into the previously free location.
             self.data[index as usize].element = ManuallyDrop::new(element);
+            #[cfg(any(debug_assertions, test))]
+            {
+                self.is_free[index as usize] = false;
+            }
             index
         } else {
             let fe = FreeElement {
                 element: ManuallyDrop::new(element),
             };
             self.data.push(fe);
+            #[cfg(any(debug_assertions, test))]
+            self.is_free.push(false);
             (self.data.len() - 1) as IndexType
         }
     }
 
     /// Removes the nth element from the free list.
     pub fn erase(&mut self, n: IndexType) {
-        self.first_free = SENTINEL;
         if self.data.is_empty() {
             return;
         }
@@ -85,6 +95,11 @@ where
         unsafe { ManuallyDrop::drop(&mut self.data[n as usize].element) };
         self.data[n as usize].next = self.first_free;
         self.first_free = n;
+
+        #[cfg(any(debug_assertions, test))]
+        {
+            self.is_free[n as usize] = true;
+        }
 
         #[cfg(debug_assertions)]
         {
@@ -100,14 +115,14 @@ where
         }
 
         // Collect all free indexes and sort them such that they
-        // are in ascending order.
+        // are in descending order, i.e. the lowest index is popped first.
         let mut free_indexes = Vec::new();
         let mut token = self.first_free;
         while token != SENTINEL {
             free_indexes.push(token);
             token = unsafe { self.data[token as usize].next };
         }
-        free_indexes.sort();
+        free_indexes.sort_unstable_by(|a, b| b.cmp(a));
 
         // As long as there are free indexes, pop elements from the
         // vector and ignore them if they correspond to a free index.
@@ -126,6 +141,8 @@ where
         // At this point there are no free indexes anymore, so the
         // list can be trivially cleared.
         self.data.clear();
+        #[cfg(any(debug_assertions, test))]
+        self.is_free.clear();
         self.first_free = SENTINEL;
 
         #[cfg(debug_assertions)]
@@ -182,14 +199,7 @@ where
         #[cfg(any(debug_assertions, test))]
         {
             assert_ne!(n, SENTINEL);
-            let mut token = self.first_free;
-            while token != SENTINEL {
-                if n == token {
-                    return true;
-                }
-                token = unsafe { self.data[token as usize].next };
-            }
-            false
+            self.is_free[n as usize]
         }
         #[cfg(not(any(debug_assertions, test)))]
         unimplemented!()
@@ -297,6 +307,35 @@ mod test {
         list.erase(2);
         assert_eq!(list.first_free, 2);
         assert_eq!(list.capacity(), 4);
+    }
+
+    #[test]
+    fn erased_slots_are_reused() {
+        let mut list = FreeList::<Complex>::default();
+        insert_some(&mut list, 4);
+        list.erase(0);
+        list.erase(3);
+        list.erase(1);
+        insert_some(&mut list, 3);
+        assert_eq!(list.first_free, SENTINEL);
+        assert_eq!(list.capacity(), 4);
+    }
+
+    #[test]
+    fn clear_drops_each_live_element_once() {
+        use std::rc::Rc;
+
+        let counter = Rc::new(());
+        let mut list = FreeList::<Option<Rc<()>>>::default();
+        for _ in 0..4 {
+            list.insert(Some(counter.clone()));
+        }
+        list.erase(0);
+        list.erase(2);
+        assert_eq!(Rc::strong_count(&counter), 3);
+
+        list.clear();
+        assert_eq!(Rc::strong_count(&counter), 1);
     }
 
     #[test]

@@ -13,6 +13,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Added `RTree` implementation with bounding boxes, ray intersection queries, and comparisons against QuadTree.
 - New tests and benchmarks for RTree, including 2D/3D comparisons and ray-intersection scenarios.
 
+### Fixed
+
+- The `QuadTree` now reuses all memory freed by removed elements. Previously, removing several
+  elements before inserting new ones leaked all but the last freed slot.
+
 ## 0.5.0 - 2021-08-22
 
 ### Changed
