@@ -12,6 +12,8 @@ where
     /// The highest interval end of this node and all its descendants.
     max: T,
     /// The height of the subtree rooted at this node; `1` for a node without children.
+    ///
+    /// Cannot overflow: a balanced tree of 2^64 nodes has fewer than 100 levels.
     height: u8,
     pub(crate) left: ChildNode<T, D>,
     pub(crate) right: ChildNode<T, D>,
