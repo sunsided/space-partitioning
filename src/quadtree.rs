@@ -78,6 +78,19 @@ mod test {
     }
 
     #[test]
+    fn huge_smallest_cell_size_prevents_splitting() {
+        let mut tree = QuadTree::new(QuadRect::new(0, 0, 16, 16), 4, 1, u32::MAX);
+        for i in 0..16 {
+            tree.insert(QuadTreeElement::new(i, AABB::new(i, i, i + 1, i + 1)))
+                .expect("element is within bounds");
+        }
+
+        let mut leaves = 0;
+        tree.visit_leaves(|_| leaves += 1);
+        assert_eq!(leaves, 1);
+    }
+
+    #[test]
     fn worlds_can_span_the_coordinate_range() {
         let (min, max) = (i32::MAX - 1, i32::MAX);
         let mut tree = QuadTree::new(QuadRect::new(0, 0, max, max), 40, 1, 1);
