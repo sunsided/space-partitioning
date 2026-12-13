@@ -72,9 +72,11 @@ impl NodeData {
 
     #[inline]
     fn can_subdivide(&self, smallest_size: u32) -> bool {
-        let can_split_width = self.crect.half_width >= smallest_size as _;
-        let can_split_height = self.crect.half_height >= smallest_size as _;
-        let can_split_depth = self.crect.half_depth >= smallest_size as _;
+        // Half sizes are rounded up, so a half size of one cannot shrink any further.
+        let can_halve = |half_size: i32| half_size > 1 && half_size >= smallest_size as i32;
+        let can_split_width = can_halve(self.crect.half_width);
+        let can_split_height = can_halve(self.crect.half_height);
+        let can_split_depth = can_halve(self.crect.half_depth);
         can_split_width | can_split_height | can_split_depth
     }
 }

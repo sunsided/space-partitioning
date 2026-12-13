@@ -1,8 +1,8 @@
+use crate::free_list::{self, FreeList, IndexType};
+use crate::insert_error::InsertError;
 use crate::intersections::IntersectsWith;
 use crate::quadtree::aabb::AABB;
 use crate::quadtree::centered_aabb::CenteredAABB;
-use crate::quadtree::error::InsertError;
-use crate::quadtree::free_list::{self, FreeList, IndexType};
 use crate::quadtree::node::Node;
 use crate::quadtree::node_data::{NodeData, NodeIndexType};
 use crate::quadtree::node_info::NodeInfo;
@@ -86,6 +86,11 @@ where
         }
     }
 
+    /// Inserts an element into the tree.
+    ///
+    /// # Errors
+    /// Returns [`InsertError::OutOfBounds`] if any part of the element lies outside of the
+    /// bounds of the tree.
     pub fn insert(&mut self, element: QuadTreeElement<ElementId>) -> Result<(), InsertError> {
         let element_coords = &element.rect;
         if !self.root_rect.contains(element_coords) {
@@ -565,48 +570,36 @@ where
             return false;
         }
 
+        // Collect all branches such that parents come before their children.
+        let mut branches: Vec<NodeIndexType> = vec![0];
+        let mut next = 0;
+        while next < branches.len() {
+            let first_child = self.nodes[branches[next] as usize].get_first_child_node_index();
+            branches.extend(
+                (first_child..first_child + 5).filter(|&i| self.nodes[i as usize].is_branch()),
+            );
+            next += 1;
+        }
+
+        // Process children before their parents, so that empty subtrees collapse entirely.
+        // TODO: Compact nodes when the number of elements in child is less than allowed maximum.
         let mut tree_compacted = false;
-
-        // Initialize the stack of nodes to be processed with the index of the root node.
-        // TODO: revisit the small list size, check element count
-        let mut to_process: SmallVec<[NodeIndexType; 128]> = smallvec::smallvec![0];
-
-        while !to_process.is_empty() {
-            let node_index = to_process.pop().unwrap();
-            let first_child_index = self.nodes[node_index as usize].get_first_child_node_index();
-
-            // Loop through the children.
-            let mut num_empty_leaves = 0usize;
-            for j in 0..5 {
-                let child_index = first_child_index + j;
-                let child = &self.nodes[child_index as usize];
-
-                // TODO: Compact nodes when the number of elements in child is less than allowed maximum.
-
-                // Increment empty leaf count if the child is an empty
-                // leaf. Otherwise if the child is a branch, add it to
-                // the stack to be processed in the next iteration.
-                if child.is_empty() {
-                    num_empty_leaves += 1;
-                } else if child.is_branch() {
-                    to_process.push(child_index);
-                }
+        for node_index in branches.into_iter().rev() {
+            let first_child = self.nodes[node_index as usize].get_first_child_node_index();
+            let has_content =
+                (first_child..first_child + 5).any(|i| !self.nodes[i as usize].is_empty());
+            if has_content {
+                continue;
             }
 
-            // If all the children were empty leaves, remove them and
-            // make this node the new empty leaf.
-            if num_empty_leaves == 5 {
-                // Push all 5 children to the free list.
-                // (We don't change the indexes of the 2nd to 4th child because
-                // child nodes are always processed together.)
-                self.nodes[first_child_index as usize].first_child_or_element = self.free_node;
-                self.free_node = first_child_index;
+            // Push all children to the free list. Only the first one needs to be linked,
+            // because child nodes are always processed together.
+            self.nodes[first_child as usize].first_child_or_element = self.free_node;
+            self.free_node = first_child;
 
-                // Make this node the new empty leaf.
-                self.nodes[node_index as usize].make_empty_leaf();
-
-                tree_compacted = true;
-            }
+            // Make this node the new empty leaf.
+            self.nodes[node_index as usize].make_empty_leaf();
+            tree_compacted = true;
         }
 
         tree_compacted
@@ -615,7 +608,7 @@ where
     /// Counts the total number of references. This number should be at least
     /// the number of elements inserted; it will be higher if elements
     /// span multiple cells.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn count_element_references(&self) -> usize {
         let mut to_process: SmallVec<[usize; 128]> = smallvec::smallvec![0];
         let mut count = 0usize;
@@ -750,7 +743,7 @@ where
     }
 
     /// Collects all element IDs stored in the tree by visiting all cells.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn collect_ids(&self) -> Vec<ElementId> {
         let aabb: AABB = self.root_rect.into();
         self.intersect_aabb(&aabb)

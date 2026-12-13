@@ -17,11 +17,17 @@ pub struct CenteredAABB {
     pub half_height: i32,
 }
 
+/// Halves a size, rounding up so that the two halves always cover the whole.
+#[inline]
+fn half(size: i32) -> i32 {
+    (size >> 1) + (size & 1)
+}
+
 impl CenteredAABB {
     #[inline]
     pub fn from_ltwh(left: i32, top: i32, width: i32, height: i32) -> Self {
-        let hx = width >> 1;
-        let hy = height >> 1;
+        let hx = half(width);
+        let hy = half(height);
         let mx = left + hx;
         let my = top + hy;
         Self {
@@ -68,8 +74,8 @@ impl CenteredAABB {
 
     #[inline]
     pub fn split_quadrants(&self) -> [CenteredAABB; 5] {
-        let hx = self.half_width >> 1;
-        let hy = self.half_height >> 1;
+        let hx = half(self.half_width);
+        let hy = half(self.half_height);
         let mx = self.center_x - hx;
         let my = self.center_y - hy;
         let mx2 = self.right() - hx;
@@ -107,36 +113,6 @@ impl CenteredAABB {
     }
 
     #[inline]
-    pub fn top_left(&self) -> CenteredAABB {
-        CenteredAABB::from_ltwh(self.left(), self.top(), self.half_width, self.half_height)
-    }
-
-    #[inline]
-    pub fn top_right(&self) -> CenteredAABB {
-        CenteredAABB::from_ltwh(self.center_x, self.top(), self.half_width, self.half_height)
-    }
-
-    #[inline]
-    pub fn bottom_left(&self) -> CenteredAABB {
-        CenteredAABB::from_ltwh(
-            self.left(),
-            self.center_y,
-            self.half_width,
-            self.half_height,
-        )
-    }
-
-    #[inline]
-    pub fn bottom_right(&self) -> CenteredAABB {
-        CenteredAABB::from_ltwh(
-            self.center_x,
-            self.center_y,
-            self.half_width,
-            self.half_height,
-        )
-    }
-
-    #[inline]
     fn left_half(&self) -> RangeInclusive<i32> {
         self.left()..=self.center_x
     }
@@ -158,22 +134,22 @@ impl CenteredAABB {
 
     #[inline]
     pub fn left(&self) -> i32 {
-        self.center_x - self.half_width
+        self.center_x.saturating_sub(self.half_width)
     }
 
     #[inline]
     pub fn right(&self) -> i32 {
-        self.center_x + self.half_width
+        self.center_x.saturating_add(self.half_width)
     }
 
     #[inline]
     pub fn top(&self) -> i32 {
-        self.center_y - self.half_height
+        self.center_y.saturating_sub(self.half_height)
     }
 
     #[inline]
     pub fn bottom(&self) -> i32 {
-        self.center_y + self.half_height
+        self.center_y.saturating_add(self.half_height)
     }
 }
 

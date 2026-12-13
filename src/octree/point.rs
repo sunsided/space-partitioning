@@ -1,4 +1,5 @@
 #[derive(Debug, Default, Copy, Clone, Eq, PartialEq, Ord, PartialOrd)]
+#[repr(C)]
 pub struct Point {
     pub x: i32,
     pub y: i32,

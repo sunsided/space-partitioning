@@ -1,5 +1,7 @@
 extern crate core;
 
+mod free_list;
+mod insert_error;
 pub mod intersections;
 pub mod interval_tree;
 pub mod octree;

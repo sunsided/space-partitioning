@@ -25,16 +25,18 @@ impl OctRect {
         }
     }
 
+    /// Tests whether `rect` lies entirely within these bounds. Touching the edges is allowed.
     #[inline]
     pub fn contains(&self, rect: &AABB) -> bool {
-        let mx = (rect.min.x + rect.max.x) >> 1;
-        let my = (rect.min.y + rect.max.y) >> 1;
-        let mz = (rect.min.z + rect.max.z) >> 1;
+        let is_inside = |min: i32, max: i32, start: i32, size: i32| {
+            // The end can exceed the i32 range.
+            let end = i64::from(start) + i64::from(size);
+            min >= start && i64::from(max) <= end
+        };
 
-        let r = self.l + self.hx;
-        let b = self.t + self.hy;
-        let ba = self.f + self.hz;
-        (mx >= self.l) & (mx <= r) & (my >= self.t) & (my <= b) & (mz >= self.f) & (mz <= ba)
+        is_inside(rect.min.x, rect.max.x, self.l, self.hx)
+            && is_inside(rect.min.y, rect.max.y, self.t, self.hy)
+            && is_inside(rect.min.z, rect.max.z, self.f, self.hz)
     }
 }
 

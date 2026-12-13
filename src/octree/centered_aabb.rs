@@ -15,6 +15,12 @@ pub struct CenteredAABB {
     pub half_depth: i32,
 }
 
+/// Halves a size, rounding up so that the two halves always cover the whole.
+#[inline]
+fn half(size: i32) -> i32 {
+    (size >> 1) + (size & 1)
+}
+
 impl CenteredAABB {
     #[inline]
     pub fn from_ltfwhd(
@@ -25,9 +31,9 @@ impl CenteredAABB {
         height: i32,
         depth: i32,
     ) -> Self {
-        let hx = width >> 1;
-        let hy = height >> 1;
-        let hz = depth >> 1;
+        let hx = half(width);
+        let hy = half(height);
+        let hz = half(depth);
         let mx = left + hx;
         let my = top + hy;
         let mz = front + hz;
@@ -106,9 +112,9 @@ impl CenteredAABB {
 
     #[inline]
     pub fn split_octants(&self) -> [CenteredAABB; 9] {
-        let hx = self.half_width >> 1;
-        let hy = self.half_height >> 1;
-        let hz = self.half_depth >> 1;
+        let hx = half(self.half_width);
+        let hy = half(self.half_height);
+        let hz = half(self.half_depth);
 
         let cx_l = self.center_x - hx;
         let cx_r = self.center_x + hx;
@@ -171,32 +177,32 @@ impl CenteredAABB {
 
     #[inline]
     pub fn left(&self) -> i32 {
-        self.center_x - self.half_width
+        self.center_x.saturating_sub(self.half_width)
     }
 
     #[inline]
     pub fn right(&self) -> i32 {
-        self.center_x + self.half_width
+        self.center_x.saturating_add(self.half_width)
     }
 
     #[inline]
     pub fn top(&self) -> i32 {
-        self.center_y - self.half_height
+        self.center_y.saturating_sub(self.half_height)
     }
 
     #[inline]
     pub fn bottom(&self) -> i32 {
-        self.center_y + self.half_height
+        self.center_y.saturating_add(self.half_height)
     }
 
     #[inline]
     pub fn front(&self) -> i32 {
-        self.center_z - self.half_depth
+        self.center_z.saturating_sub(self.half_depth)
     }
 
     #[inline]
     pub fn back(&self) -> i32 {
-        self.center_z + self.half_depth
+        self.center_z.saturating_add(self.half_depth)
     }
 }
 

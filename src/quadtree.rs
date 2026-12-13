@@ -1,7 +1,5 @@
 mod aabb;
 mod centered_aabb;
-mod error;
-mod free_list;
 mod node;
 mod node_data;
 mod node_info;
@@ -13,16 +11,111 @@ mod quadrants;
 mod quadtree;
 mod quadtree_element;
 
+pub use crate::insert_error::InsertError;
 pub use aabb::AABB;
 pub use node_info::NodeInfo;
 pub use point::Point;
 pub use quad_rect::QuadRect;
-pub use quadtree::{QuadTree, QuadTreeElement};
+pub use quadtree::{ElementIdType, QuadTree, QuadTreeElement};
 
 #[cfg(test)]
 mod test {
     use super::*;
     use crate::quadtree::quadtree::build_test_tree;
+
+    #[test]
+    fn generic_queries_leave_no_gaps_in_odd_sized_worlds() {
+        /// A plane perpendicular to the X axis.
+        struct Plane(f32);
+
+        impl crate::intersections::IntersectsWith<AABB> for Plane {
+            fn intersects_with(&self, other: &AABB) -> bool {
+                other.tl.x as f32 <= self.0 && self.0 <= other.br.x as f32
+            }
+        }
+
+        for size in [99, 100, 101, 127, 128, 129] {
+            let mut tree = QuadTree::new(QuadRect::new(0, 0, size, size), 8, 1, 1);
+            for i in 0..size {
+                tree.insert(QuadTreeElement::new(i, AABB::new(i, i, i + 1, i + 1)))
+                    .expect("element is within bounds");
+            }
+
+            for i in 0..size {
+                assert_eq!(tree.intersect_generic(&Plane(i as f32 + 0.5)), [i]);
+            }
+        }
+    }
+
+    #[test]
+    fn insert_rejects_distant_elements() {
+        let mut tree = QuadTree::default();
+        let (min, max) = (i32::MAX - 1, i32::MAX);
+        let element = QuadTreeElement::new(0, AABB::new(min, min, max, max));
+        assert!(matches!(
+            tree.insert(element),
+            Err(InsertError::OutOfBounds)
+        ));
+    }
+
+    #[test]
+    fn insert_rejects_protruding_elements() {
+        let mut tree = QuadTree::new(QuadRect::new(0, 0, 16, 16), 4, 1, 1);
+        for rect in [
+            AABB::new(-1, 0, 1, 1),
+            AABB::new(15, 0, 17, 1),
+            AABB::new(0, -1, 1, 1),
+            AABB::new(0, 15, 1, 17),
+        ] {
+            let result = tree.insert(QuadTreeElement::new(0, rect));
+            assert!(matches!(result, Err(InsertError::OutOfBounds)));
+        }
+
+        // Elements may touch the edges.
+        let rect = AABB::new(0, 0, 16, 16);
+        assert!(tree.insert(QuadTreeElement::new(0, rect)).is_ok());
+        assert_eq!(tree.collect_ids(), [0]);
+    }
+
+    #[test]
+    fn worlds_can_span_the_coordinate_range() {
+        let (min, max) = (i32::MAX - 1, i32::MAX);
+        let mut tree = QuadTree::new(QuadRect::new(0, 0, max, max), 40, 1, 1);
+        for (id, (a, b)) in [(0, 1), (2, 3), (min, max)].into_iter().enumerate() {
+            let rect = AABB::new(a, a, b, b);
+            tree.insert(QuadTreeElement::new(id, rect))
+                .expect("element is within bounds");
+        }
+
+        let corner = AABB::new(min, min, max, max);
+        assert_eq!(tree.intersect_generic(&corner), [2]);
+    }
+
+    #[test]
+    fn cleanup_collapses_empty_trees_in_one_call() {
+        let mut tree = QuadTree::new(QuadRect::new(0, 0, 128, 128), 8, 1, 1);
+        let elements: Vec<_> = (0..128)
+            .map(|i| QuadTreeElement::new(i, AABB::new(i, i, i + 1, i + 1)))
+            .collect();
+
+        // Repeat to ensure that recycled nodes are usable.
+        for _ in 0..3 {
+            for element in &elements {
+                tree.insert(*element).expect("element is within bounds");
+            }
+            assert_eq!(tree.collect_ids().len(), elements.len());
+
+            for element in &elements {
+                assert!(tree.remove(element));
+            }
+            assert!(tree.cleanup());
+            assert!(!tree.cleanup());
+
+            let mut leaves = 0;
+            tree.visit_leaves(|_| leaves += 1);
+            assert_eq!(leaves, 1);
+        }
+    }
 
     #[test]
     fn insert_once_works() {

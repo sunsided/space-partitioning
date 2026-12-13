@@ -320,12 +320,16 @@ fn build_test_data() -> (QuadTree, Vec<Disk>) {
 
         let large = rng.gen::<f64>() <= 0.05;
         let size = if large { 24. } else { 8. };
+        let radius = rng.gen_range(2.0..size);
+
+        // Elements must lie entirely within the tree.
+        let limit = 256.0 - radius;
 
         let item = Disk {
             id: (i + 1) as _,
-            cx: rng.gen_range(-256.0..256.0),
-            cy: rng.gen_range(-256.0..256.0),
-            radius: rng.gen_range(2.0..size),
+            cx: rng.gen_range(-limit..limit),
+            cy: rng.gen_range(-limit..limit),
+            radius,
         };
 
         tree.insert(QuadTreeElement::new(item.id, item.get_aabb()))

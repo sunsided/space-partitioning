@@ -4,6 +4,7 @@ use std::ops::{Add, RangeInclusive};
 
 /// An axis-aligned bounding box in 3D defined by its minimum and maximum corners.
 #[derive(Debug, PartialEq, Eq, Default, Copy, Clone)]
+#[repr(C)]
 pub struct AABB {
     /// Minimum (left, top, front) corner.
     pub min: Point,
@@ -100,6 +101,7 @@ impl From<AABB> for [i32; 6] {
 impl AsRef<[i32; 6]> for AABB {
     fn as_ref(&self) -> &[i32; 6] {
         let ptr = self as *const _ as *const [i32; 6];
+        // SAFETY: `AABB` and `Point` are `repr(C)` and consist only of `i32` fields.
         unsafe { ptr.as_ref() }.unwrap()
     }
 }

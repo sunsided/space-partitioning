@@ -23,14 +23,17 @@ impl QuadRect {
         }
     }
 
+    /// Tests whether `rect` lies entirely within these bounds. Touching the edges is allowed.
     #[inline]
     pub fn contains(&self, rect: &AABB) -> bool {
-        let mx = (rect.tl.x + rect.br.x) >> 1;
-        let my = (rect.tl.y + rect.br.y) >> 1;
+        let is_inside = |min: i32, max: i32, start: i32, size: i32| {
+            // The end can exceed the i32 range.
+            let end = i64::from(start) + i64::from(size);
+            min >= start && i64::from(max) <= end
+        };
 
-        let r = self.l + self.hx;
-        let b = self.t + self.hy;
-        (mx >= self.l) & (mx <= r) & (my >= self.t) & (my <= b)
+        is_inside(rect.tl.x, rect.br.x, self.l, self.hx)
+            && is_inside(rect.tl.y, rect.br.y, self.t, self.hy)
     }
 }
 
