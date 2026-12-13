@@ -339,6 +339,58 @@ mod test {
         }
     }
 
+    mod balancing {
+        use super::*;
+        use rand::rngs::StdRng;
+        use rand::{Rng, SeedableRng};
+
+        /// Returns the intervals in iteration order.
+        fn starts(tree: &IntervalTree<i32, ()>) -> Vec<i32> {
+            tree.iter_inorder().map(|e| e.interval.start).collect()
+        }
+
+        #[test]
+        fn search_matches_brute_force() {
+            let mut rng = StdRng::seed_from_u64(0);
+            for _ in 0..200 {
+                let intervals: Vec<_> = (0..50)
+                    .map(|_| {
+                        let start = rng.gen_range(0..1_000);
+                        start..=start + rng.gen_range(0..100)
+                    })
+                    .collect();
+                let tree = IntervalTree::from_iter(intervals.iter().cloned());
+
+                let mut sorted: Vec<_> = intervals.iter().map(|i| *i.start()).collect();
+                sorted.sort_unstable();
+                assert_eq!(starts(&tree), sorted);
+
+                for start in 0..1_100 {
+                    let query = Interval::from(start..=start + 5);
+                    let expected = intervals
+                        .iter()
+                        .any(|i| query.overlaps_with(&Interval::from(i)));
+                    let found = tree.overlap_search(query);
+                    assert_eq!(found.is_some(), expected);
+                    assert!(found.map_or(true, |e| query.overlaps_with(&e.interval)));
+                }
+            }
+        }
+
+        #[test]
+        fn sorted_input_does_not_overflow_the_stack() {
+            const COUNT: i32 = 100_000;
+            for tree in [
+                IntervalTree::from_iter((0..COUNT).map(|i| i..=i)),
+                IntervalTree::from_iter((0..COUNT).rev().map(|i| i..=i)),
+            ] {
+                assert_eq!(tree.len(), COUNT as usize);
+                assert!(tree.overlap_search(COUNT - 1..=COUNT).is_some());
+                assert!(starts(&tree).into_iter().eq(0..COUNT));
+            }
+        }
+    }
+
     mod utility {
         use super::*;
         use std::ops::RangeInclusive;
