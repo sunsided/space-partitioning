@@ -20,7 +20,14 @@ use std::cmp::Ordering;
 /// ## Type parameters
 /// * `T` - The coordinate type.
 /// * `N` - The number of dimensions per coordinate.
-/// * `M` - The maximum number of elements to store per leaf node.
+/// * `M` - The maximum number of elements to store per leaf node. Must be at least two;
+///   smaller values fail to compile:
+///
+/// ```compile_fail
+/// use space_partitioning::rtree::RTree;
+///
+/// let tree: RTree<f32, 2, 1> = RTree::default();
+/// ```
 /// * `TupleIdentifier` - The type used to identify a tuple in application code.
 ///
 /// # Invariants
@@ -67,6 +74,10 @@ impl<T, const N: usize, const M: usize, TupleIdentifier> RTree<T, N, M, TupleIde
 where
     T: DimensionType,
 {
+    /// Rejects unusable node capacities at compile time.
+    const ASSERT_VALID_CAPACITY: () =
+        assert!(M >= 2, "R-tree nodes must hold at least two entries");
+
     /// Inserts an element into the tree.
     ///
     /// The entry's bounding box must satisfy `start <= end` for all dimensions.
@@ -344,6 +355,8 @@ where
     where
         I: IntoIterator<Item = IndexRecordEntry<T, N, TupleIdentifier>>,
     {
+        let () = Self::ASSERT_VALID_CAPACITY;
+
         // STR constructs a balanced tree in a bottom-up manner.
         let mut entries = entries.into_iter().collect::<Vec<_>>();
         if entries.is_empty() {
@@ -1006,7 +1019,8 @@ where
     /// Returns the center coordinate of a bounding box along an axis.
     fn bb_center_axis(bb: &BoundingBox<T, N>, axis: usize) -> T {
         let two = T::one() + T::one();
-        (bb.dims[axis].start + bb.dims[axis].end) / two
+        // Halve first: both the sum and the difference could overflow for large integers.
+        bb.dims[axis].start / two + bb.dims[axis].end / two
     }
 
     /// Recursive nearest-neighbor search with pruning.
@@ -1080,6 +1094,8 @@ where
     T: DimensionType,
 {
     fn default() -> Self {
+        let () = Self::ASSERT_VALID_CAPACITY;
+
         Self {
             root: RTreeNode::default(),
             split_strategy: LinearCostSplitting::default(),

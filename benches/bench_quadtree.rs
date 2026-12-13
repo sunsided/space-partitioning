@@ -103,7 +103,14 @@ fn random_aabb(
     let y = rng.gen_range(y);
     let hx = rng.gen_range(w) >> 1;
     let hy = rng.gen_range(h) >> 1;
-    AABB::new(x - hx, y - hy, x + hx, y + hy)
+
+    // Elements must lie entirely within the tree.
+    AABB::new(
+        (x - hx).max(0),
+        (y - hy).max(0),
+        (x + hx).min(256),
+        (y + hy).min(256),
+    )
 }
 
 criterion_group!(benches, criterion_benchmark);

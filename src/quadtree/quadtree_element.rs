@@ -1,4 +1,5 @@
-use crate::quadtree::{free_list, AABB};
+use crate::free_list;
+use crate::quadtree::AABB;
 
 /// Alias for all traits required for an element ID.
 pub trait ElementIdType: Default + std::cmp::Eq + std::hash::Hash + Copy {}

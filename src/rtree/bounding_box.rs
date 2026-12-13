@@ -3,7 +3,6 @@ use crate::rtree::dimension_type::DimensionType;
 use crate::rtree::extent::{Contains, Extent};
 use std::borrow::Borrow;
 use std::fmt::Debug;
-use std::mem::MaybeUninit;
 use std::ops::RangeInclusive;
 
 /// An N-dimensional bounding box.
@@ -40,15 +39,7 @@ where
     pub fn new_from_ranges<R: Borrow<[RangeInclusive<T>; N]>>(dims: R) -> Self {
         debug_assert_ne!(N, 0);
         let dims: &[RangeInclusive<T>; N] = dims.borrow();
-
-        let mut data: [MaybeUninit<Extent<T>>; N] = unsafe { MaybeUninit::uninit().assume_init() };
-        for i in 0..N {
-            data[i].write(Extent::from(&dims[i]));
-        }
-        // mem::transmute() doesn't work due to the generic T.
-        let data = unsafe { data.as_ptr().cast::<[Extent<T>; N]>().read() };
-
-        BoundingBox::new(data)
+        Self::new(std::array::from_fn(|i| Extent::from(&dims[i])))
     }
 
     /// Gets the number of dimensions of the bounding box.

@@ -1,4 +1,4 @@
-use crate::octree::free_list;
+use crate::free_list;
 use std::fmt::{Debug, Formatter};
 
 pub type NodeElementCountType = u32;

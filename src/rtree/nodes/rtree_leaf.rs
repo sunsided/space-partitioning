@@ -50,10 +50,6 @@ impl<T, const N: usize, TupleIdentifier> HasBoundingBox<T, N>
 where
     T: DimensionType,
 {
-    fn contains<B: Borrow<BoundingBox<T, N>>>(&self, other: B) -> bool {
-        self.bb.contains(other)
-    }
-
     fn to_bb(&self) -> BoundingBox<T, N> {
         self.bb.clone()
     }
@@ -86,21 +82,6 @@ impl<T, const N: usize, const M: usize, TupleIdentifier> RTreeLeaf<T, N, M, Tupl
 where
     T: DimensionType,
 {
-    const NONE: Option<IndexRecordEntry<T, N, TupleIdentifier>> = None;
-
-    /// Inserts a new entry into this node, growing the bounding box.
-    ///
-    /// ## Arguments
-    /// * `id` - The ID of the element to insert.
-    /// * `bb` - The minimum bounding box of the element to insert.
-    ///
-    /// ## Returns
-    /// A `bool` indicating whether the insert was valid (`true`) or whether
-    /// the box is now overfull (`false`).
-    pub fn insert(&mut self, id: TupleIdentifier, bb: BoundingBox<T, N>) -> bool {
-        self.insert_entry(IndexRecordEntry::new(id, bb))
-    }
-
     /// Inserts a new entry into this node, growing the bounding box.
     ///
     /// ## Arguments
@@ -123,13 +104,6 @@ impl<T, const N: usize, const M: usize, TupleIdentifier> HasBoundingBox<T, N>
 where
     T: DimensionType,
 {
-    /// Tests whether this node's box fully contains another one.
-    #[inline]
-    fn contains<B: Borrow<BoundingBox<T, N>>>(&self, other: B) -> bool {
-        let other = other.borrow();
-        self.entries.iter().any(|x| x.bb.contains(other))
-    }
-
     /// Builds a bounding box that minimally spans all elements.
     fn to_bb(&self) -> BoundingBox<T, N> {
         let mut iter = self.entries.iter();
@@ -146,12 +120,6 @@ impl<T, const N: usize, const M: usize, TupleIdentifier> Node<T, N, M>
 where
     T: DimensionType,
 {
-    /// Determines if this node is a leaf. For this node type, always returns `true`.
-    #[inline]
-    fn is_leaf(&self) -> bool {
-        true
-    }
-
     /// Returns the number of child nodes of this non-leaf node.
     #[inline]
     fn len(&self) -> usize {

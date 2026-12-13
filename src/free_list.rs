@@ -1,3 +1,5 @@
+//! The slot storage shared by the quadtree and the octree.
+
 use std::mem::ManuallyDrop;
 
 pub(crate) type IndexType = u32;
@@ -180,13 +182,13 @@ where
     }
 
     /// Gets the current capacity of the list.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn capacity(&self) -> usize {
         self.data.len()
     }
 
     /// Gets the number of elements in the list.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn debug_len(&self) -> usize {
         #[cfg(debug_assertions)]
         return self.length;

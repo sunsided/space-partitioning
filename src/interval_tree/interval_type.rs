@@ -19,8 +19,17 @@ pub trait IntervalType: Clone + PartialOrd + PartialEq {}
 impl IntervalType for i8 {}
 impl IntervalType for u8 {}
 
+impl IntervalType for i16 {}
+impl IntervalType for u16 {}
+
 impl IntervalType for i32 {}
 impl IntervalType for u32 {}
+
+impl IntervalType for i64 {}
+impl IntervalType for u64 {}
+
+impl IntervalType for i128 {}
+impl IntervalType for u128 {}
 
 impl IntervalType for usize {}
 impl IntervalType for isize {}

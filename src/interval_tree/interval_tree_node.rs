@@ -9,7 +9,12 @@ where
     T: IntervalType,
 {
     pub entry: IntervalTreeEntry<T, D>,
+    /// The highest interval end of this node and all its descendants.
     max: T,
+    /// The height of the subtree rooted at this node; `1` for a node without children.
+    ///
+    /// Cannot overflow: a balanced tree of 2^64 nodes has fewer than 100 levels.
+    height: u8,
     pub(crate) left: ChildNode<T, D>,
     pub(crate) right: ChildNode<T, D>,
 }
@@ -31,7 +36,7 @@ where
 {
     /// Unwraps the value of this option if it exists or panics
     /// if it was `None`.
-    #[allow(dead_code)]
+    #[cfg(test)]
     fn unwrap(self) -> IntervalTreeNode<T, D> {
         match self {
             Self::Some(value) => value,
@@ -50,6 +55,7 @@ where
         Self {
             entry,
             max,
+            height: 1,
             left: None,
             right: None,
         }
@@ -75,43 +81,89 @@ where
         size
     }
 
-    /// A utility function to insert a new Interval Search Tree Node
-    pub(crate) fn insert(&mut self, node: IntervalTreeNode<T, D>) -> &Self {
-        // This is similar to BST Insert.  Here the low value of interval
-        // is used to maintain BST property
-
-        // Get low/high value of interval at root.
-        let low = self.entry.interval.start.clone();
-        let high = self.entry.interval.end.clone();
-
-        // If root's low value is smaller, then new interval goes to
-        // left subtree, otherwise it goes to the right subtree.
-        if node.entry.interval.start < low {
-            match &mut self.left {
-                Some(left) => {
-                    left.insert(node);
-                }
-                None => {
-                    self.left = Some(Box::new(node));
-                }
-            };
+    /// Inserts a new node without children, keeping the tree balanced.
+    ///
+    /// Balancing bounds the depth to `O(log n)`, even if intervals are inserted in sorted order.
+    pub(crate) fn insert(&mut self, node: IntervalTreeNode<T, D>) {
+        // Nodes are ordered by interval start; equal starts go to the right.
+        let child = if node.entry.interval.start < self.entry.interval.start {
+            &mut self.left
         } else {
-            match &mut self.right {
-                Some(right) => {
-                    right.insert(node);
-                }
-                None => {
-                    self.right = Some(Box::new(node));
-                }
-            };
+            &mut self.right
+        };
+
+        match child {
+            Some(child) => child.insert(node),
+            None => *child = Some(Box::new(node)),
         }
 
-        // Update the max value of this ancestor if needed
-        if self.max < high {
-            self.max = high;
+        self.update();
+        self.rebalance();
+    }
+
+    /// Recomputes the height and the highest interval end from the direct children.
+    fn update(&mut self) {
+        self.height = 1 + Self::height_of(&self.left).max(Self::height_of(&self.right));
+
+        let mut max = &self.entry.interval.end;
+        for child in [&self.left, &self.right].into_iter().flatten() {
+            if *max < child.max {
+                max = &child.max;
+            }
         }
 
-        self
+        self.max = max.clone();
+    }
+
+    /// Restores the AVL invariant: the heights of both children differ by at most one.
+    fn rebalance(&mut self) {
+        let left_height = Self::height_of(&self.left);
+        let right_height = Self::height_of(&self.right);
+
+        if left_height > right_height + 1 {
+            if let Some(left) = &mut self.left {
+                if Self::height_of(&left.left) < Self::height_of(&left.right) {
+                    left.rotate_left();
+                }
+            }
+
+            self.rotate_right();
+        } else if right_height > left_height + 1 {
+            if let Some(right) = &mut self.right {
+                if Self::height_of(&right.right) < Self::height_of(&right.left) {
+                    right.rotate_right();
+                }
+            }
+
+            self.rotate_left();
+        }
+    }
+
+    /// Makes the right child the root of this subtree, if there is one.
+    fn rotate_left(&mut self) {
+        if let Some(mut root) = self.right.take() {
+            self.right = root.left.take();
+            self.update();
+            std::mem::swap(self, &mut root);
+            self.left = Some(root);
+            self.update();
+        }
+    }
+
+    /// Makes the left child the root of this subtree, if there is one.
+    fn rotate_right(&mut self) {
+        if let Some(mut root) = self.left.take() {
+            self.left = root.right.take();
+            self.update();
+            std::mem::swap(self, &mut root);
+            self.right = Some(root);
+            self.update();
+        }
+    }
+
+    /// Returns the height of a child, or zero if there is none.
+    fn height_of(child: &ChildNode<T, D>) -> u8 {
+        child.as_ref().map_or(0, |node| node.height)
     }
 
     /// The main function that searches a given interval i in a given

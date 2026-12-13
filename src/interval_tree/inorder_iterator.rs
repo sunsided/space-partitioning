@@ -1,6 +1,6 @@
 //! Provides an `Iterator` that yields elements in order of interval starting points.
 use crate::interval_tree::interval::IntervalType;
-use crate::interval_tree::interval_tree_node::{ChildNode, IntervalTreeNode};
+use crate::interval_tree::interval_tree_node::IntervalTreeNode;
 use crate::interval_tree::IntervalTreeEntry;
 
 #[derive(Debug)]
@@ -96,66 +96,6 @@ where
             }
         }
     }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        match self.root {
-            Some(root) => {
-                let size = root.len();
-                (size, Some(size))
-            }
-            None => (0, None),
-        }
-    }
-
-    fn count(self) -> usize
-    where
-        Self: Sized,
-    {
-        if let Some(node) = self.root {
-            node.len()
-        } else {
-            0
-        }
-    }
-
-    fn last(self) -> Option<Self::Item> {
-        let mut token = self.root?;
-
-        while let Some(right) = token.right.as_ref() {
-            token = right;
-        }
-
-        Some(&token.entry)
-    }
-
-    fn for_each<F>(self, mut f: F)
-    where
-        F: FnMut(Self::Item),
-    {
-        fn inorder<'a, T, D, F>(node: &'a IntervalTreeNode<T, D>, f: &mut F)
-        where
-            F: FnMut(&'a IntervalTreeEntry<T, D>),
-            T: IntervalType,
-        {
-            inorder_child(&node.left, f);
-            (*f)(&node.entry);
-            inorder_child(&node.right, f);
-        }
-
-        fn inorder_child<'a, T, D, F>(node: &'a ChildNode<T, D>, f: &mut F)
-        where
-            F: FnMut(&'a IntervalTreeEntry<T, D>),
-            T: IntervalType,
-        {
-            if let Some(node) = node.as_ref() {
-                inorder(node, f);
-            }
-        }
-
-        if let Some(root) = self.root {
-            inorder(root, &mut f);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -164,42 +104,21 @@ mod test {
     use crate::interval_tree::{InorderIterator, IntervalTreeNode, IntervalType};
 
     #[test]
-    fn size_hint_when_empty_works() {
-        let iter = InorderIterator::<i32, ()>::empty();
-        let (min, max) = iter.size_hint();
-        assert_eq!(min, 0);
-        assert_eq!(max, None);
-    }
-
-    #[test]
-    fn size_hint_works() {
+    fn adapters_only_cover_remaining_elements() {
         let root = construct_test_root_node();
-        let (min, max) = root.iter_inorder().size_hint();
-        assert_eq!(min, 6);
-        assert_eq!(max, Some(6));
-    }
+        let mut iter = root.iter_inorder();
+        iter.next();
+        assert_eq!(iter.count(), 5);
 
-    #[test]
-    fn count_when_empty_works() {
-        let iter = InorderIterator::<i32, ()>::empty();
-        assert_eq!(iter.count(), 0);
-    }
+        let mut iter = root.iter_inorder();
+        iter.next();
+        let mut visited = 0;
+        iter.for_each(|_| visited += 1);
+        assert_eq!(visited, 5);
 
-    #[test]
-    fn count_works() {
-        let root = construct_test_root_node();
-        let count = root.iter_inorder().count();
-        assert_eq!(count, 6);
-    }
-
-    #[test]
-    fn last_works() {
-        let root = construct_test_root_node();
-        let last = root.iter_inorder().last();
-        assert!(last.is_some());
-        let last = last.unwrap();
-        assert_eq!(last.interval.start, 30);
-        assert_eq!(last.interval.end, 40);
+        let mut iter = root.iter_inorder();
+        assert_eq!(iter.by_ref().count(), 6);
+        assert!(iter.last().is_none());
     }
 
     #[test]

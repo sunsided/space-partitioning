@@ -1,5 +1,5 @@
 use space_partitioning::rtree::BulkLoadStrategy;
-use space_partitioning::rtree::{BoundingBox, RTree};
+use space_partitioning::rtree::{BoundingBox, Extent, RTree};
 
 #[test]
 fn insert_and_query_intersects_works() {
@@ -288,4 +288,36 @@ mod randomized_3d {
     fn large_nodes_match_brute_force() {
         check_tree_lifecycle::<16>(316);
     }
+}
+
+/// Coordinates whose sum exceeds the integer range must not overflow while ordering entries.
+#[test]
+fn bulk_load_supports_large_integer_coordinates() {
+    let start = i32::MAX - 100;
+    let entries = (0..20).map(|i| {
+        (
+            i as usize,
+            BoundingBox::new([Extent::new(start + i, start + i + 1)]),
+        )
+    });
+
+    let tree: RTree<i32, 1, 4> = RTree::bulk_load(entries);
+    let hits = tree.query_intersects(&BoundingBox::new([Extent::new(start, i32::MAX)]));
+    assert_eq!(hits.len(), 20);
+}
+
+/// Boxes wider than the integer range must not overflow while ordering entries.
+#[test]
+fn bulk_load_supports_wide_integer_boxes() {
+    let end = 1_500_000_000;
+    let entries = (0..20).map(|i| {
+        (
+            i as usize,
+            BoundingBox::new([Extent::new(i - end, end + i)]),
+        )
+    });
+
+    let tree: RTree<i32, 1, 4> = RTree::bulk_load(entries);
+    let hits = tree.query_intersects(&BoundingBox::new([Extent::new(0, 1)]));
+    assert_eq!(hits.len(), 20);
 }
