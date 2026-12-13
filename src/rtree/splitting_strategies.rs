@@ -6,10 +6,6 @@ use arrayvec::ArrayVec;
 pub mod linear_cost_split;
 use crate::rtree::bounding_box::BoundingBox;
 
-pub(crate) mod prelude {
-    //! Internal prelude for split strategies.
-}
-
 /// Trait for strategies used to split overfull nodes.
 ///
 /// Some well-known approaches are:

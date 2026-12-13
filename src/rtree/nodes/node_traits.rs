@@ -32,9 +32,6 @@ where
         self.len() < Self::MIN_FILL
     }
 
-    /// Determines if this node is a leaf.
-    fn is_leaf(&self) -> bool;
-
     /// Returns the number of elements in this leaf node.
     fn len(&self) -> usize;
 
@@ -51,9 +48,6 @@ pub(crate) trait HasBoundingBox<T, const N: usize>
 where
     T: DimensionType,
 {
-    /// Tests whether this node's box fully contains another one.
-    fn contains<B: Borrow<BoundingBox<T, N>>>(&self, other: B) -> bool;
-
     /// Builds a bounding box that minimally spans all child nodes or elements.
     ///
     /// Implementations should return the tightest box that encloses all children.
@@ -65,10 +59,6 @@ where
     Target: Borrow<BoundingBox<T, N>>,
     T: DimensionType,
 {
-    fn contains<B: Borrow<BoundingBox<T, N>>>(&self, other: B) -> bool {
-        self.iter().any(|bb| bb.borrow().contains(other.borrow()))
-    }
-
     fn to_bb(&self) -> BoundingBox<T, N> {
         let mut iter = self.iter();
         let Some(first) = iter.next() else {

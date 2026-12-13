@@ -47,17 +47,12 @@
 //!
 //! The tree also supports generic intersection queries using
 //! types that implement `IntersectsWith<BoundingBox<_, _>>`.
-#[allow(dead_code)]
 mod bounding_box;
 mod dimension_type;
-#[allow(dead_code)]
 mod extent;
-#[allow(dead_code)]
 mod nodes;
 #[allow(clippy::module_inception)]
-#[allow(dead_code)]
 mod rtree;
-#[allow(dead_code)]
 mod splitting_strategies;
 
 pub use crate::rtree::nodes::rtree_leaf::IndexRecordEntry as RTreeEntry;

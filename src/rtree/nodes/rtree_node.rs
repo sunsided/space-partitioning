@@ -58,17 +58,6 @@ where
     pub pointer: Box<TNode>,
 }
 
-impl<T, const N: usize, TupleIdentifier> ChildPointer<T, N, TupleIdentifier>
-where
-    T: DimensionType,
-{
-    /// Tests whether this node's box fully contains another one.
-    #[inline]
-    pub fn contains<B: Borrow<BoundingBox<T, N>>>(&self, other: B) -> bool {
-        self.bb.contains(other)
-    }
-}
-
 impl<T, const N: usize, TNode> Borrow<BoundingBox<T, N>> for ChildPointer<T, N, TNode>
 where
     T: DimensionType,
@@ -94,10 +83,6 @@ impl<T, const N: usize, TNode> HasBoundingBox<T, N> for ChildPointer<T, N, TNode
 where
     T: DimensionType,
 {
-    fn contains<B: Borrow<BoundingBox<T, N>>>(&self, other: B) -> bool {
-        self.bb.contains(other)
-    }
-
     fn to_bb(&self) -> BoundingBox<T, N> {
         self.bb.clone()
     }
@@ -121,11 +106,6 @@ where
     T: DimensionType,
 {
     #[inline]
-    fn contains<B: Borrow<BoundingBox<T, N>>>(&self, other: B) -> bool {
-        self.node_data.contains(other)
-    }
-
-    #[inline]
     fn to_bb(&self) -> BoundingBox<T, N> {
         self.node_data.to_bb()
     }
@@ -136,11 +116,6 @@ impl<T, const N: usize, const M: usize, TupleIdentifier> Node<T, N, M>
 where
     T: DimensionType,
 {
-    #[inline]
-    fn is_leaf(&self) -> bool {
-        self.node_data.is_leaf()
-    }
-
     #[inline]
     fn len(&self) -> usize {
         self.node_data.len()
@@ -172,13 +147,6 @@ where
         }
     }
 
-    pub fn contains<B: Borrow<BoundingBox<T, N>>>(&self, other: B) -> bool {
-        match self {
-            Self::Leaf(leaf) => leaf.iter().any(|cp| cp.contains(other.borrow())),
-            Self::NonLeaf(non_leaf) => non_leaf.iter().any(|cp| cp.contains(other.borrow())),
-        }
-    }
-
     /// Builds a bounding box that minimally spans all child pointers.
     pub fn to_bb(&self) -> BoundingBox<T, N> {
         match self {
@@ -196,14 +164,6 @@ where
                 };
                 iter.fold(first.bb.clone(), |bb, cp| bb.into_grown(cp.bb.borrow()))
             }
-        }
-    }
-
-    #[inline]
-    pub fn is_leaf(&self) -> bool {
-        match self {
-            Self::Leaf(_) => true,
-            Self::NonLeaf(_) => false,
         }
     }
 }
