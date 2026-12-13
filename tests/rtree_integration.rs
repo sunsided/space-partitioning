@@ -305,3 +305,19 @@ fn bulk_load_supports_large_integer_coordinates() {
     let hits = tree.query_intersects(&BoundingBox::new([Extent::new(start, i32::MAX)]));
     assert_eq!(hits.len(), 20);
 }
+
+/// Boxes wider than the integer range must not overflow while ordering entries.
+#[test]
+fn bulk_load_supports_wide_integer_boxes() {
+    let end = 1_500_000_000;
+    let entries = (0..20).map(|i| {
+        (
+            i as usize,
+            BoundingBox::new([Extent::new(i - end, end + i)]),
+        )
+    });
+
+    let tree: RTree<i32, 1, 4> = RTree::bulk_load(entries);
+    let hits = tree.query_intersects(&BoundingBox::new([Extent::new(0, 1)]));
+    assert_eq!(hits.len(), 20);
+}

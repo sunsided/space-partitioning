@@ -1019,8 +1019,8 @@ where
     /// Returns the center coordinate of a bounding box along an axis.
     fn bb_center_axis(bb: &BoundingBox<T, N>, axis: usize) -> T {
         let two = T::one() + T::one();
-        // Adding start and end directly could overflow for large integer coordinates.
-        bb.dims[axis].start + bb.dims[axis].len() / two
+        // Halve first: both the sum and the difference could overflow for large integers.
+        bb.dims[axis].start / two + bb.dims[axis].end / two
     }
 
     /// Recursive nearest-neighbor search with pruning.
