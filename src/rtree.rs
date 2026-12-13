@@ -17,13 +17,32 @@
 //! - Non-root nodes should have at least `ceil(M / 2)` entries after condensing.
 //! - Each stored bounding box must enclose its corresponding entry or subtree.
 //!
+//! # Choosing a coordinate type
+//! Prefer `f32` or `f64`. Areas and squared distances are computed in `T`, and inner nodes
+//! enclose many entries, so an integer type must be able to hold the volume of the *entire*
+//! populated space. In 3D, `i32` overflows once that space exceeds about 1290 units per side,
+//! even if every single box is small. Use a wider type such as `i64` in that case.
+//!
+//! [`RTree::nearest_neighbor`] also needs the squared distance from the query point to any box
+//! to fit, so a far-away point can overflow `i32` even if the populated space is small.
+//!
+//! Overflow panics in debug builds, but silently produces wrong results in release builds.
+//!
 //! # Example
+//! Three dimensions, with up to 16 entries per node:
 //! ```
 //! use space_partitioning::rtree::{BoundingBox, RTree};
 //!
-//! let mut tree: RTree<f32, 2, 4> = RTree::default();
-//! tree.insert(1, BoundingBox::from([0.0..=1.0, 2.0..=3.0]));
-//! assert!(!tree.is_empty());
+//! let mut tree: RTree<f32, 3, 16> = RTree::default();
+//! tree.insert(1, BoundingBox::from([0.0..=1.0, 0.0..=1.0, 0.0..=1.0]));
+//! tree.insert(2, BoundingBox::from([4.0..=5.0, 4.0..=5.0, 4.0..=5.0]));
+//!
+//! let hits = tree.query_intersects(&BoundingBox::from([0.5..=2.0, 0.5..=2.0, 0.5..=2.0]));
+//! assert_eq!(hits.len(), 1);
+//! assert_eq!(hits[0].id, 1);
+//!
+//! let nearest = tree.nearest_neighbor([6.0, 6.0, 6.0]).unwrap();
+//! assert_eq!(nearest.id, 2);
 //! ```
 //!
 //! The tree also supports generic intersection queries using

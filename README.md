@@ -2,7 +2,58 @@
 
 Space partitioning algorithms in Rust. A work in progress.
 
+## Which tree should I use?
+
+| Tree          | Dimensions | Coordinates               | Bounds         | Queries                                           | Removal |
+|---------------|------------|---------------------------|----------------|---------------------------------------------------|---------|
+| Interval tree | 1          | any ordered type          | none           | one overlapping interval (not all)                | no      |
+| QuadTree      | 2          | `i32`                     | fixed up front | box, custom shapes (e.g. rays)                    | yes     |
+| R-Tree        | any        | floats (or wide integers) | none           | box, containment, custom shapes, nearest neighbor | yes     |
+
+For 3D data, use the R-Tree.
+
+If most objects move between queries, rebuilding the R-Tree with `RTree::bulk_load()` is usually
+faster than removing and reinserting each entry.
+
+Boxes that only touch at an edge count as intersecting in the R-Tree, but not in the QuadTree.
+
 ## Implemented algorithms
+
+### R-Trees
+
+Groups nearby bounding boxes into a balanced tree, in any number of dimensions. Entries can be
+inserted, removed, or bulk-loaded. See [R-Tree] on Wikipedia.
+
+```console
+$ cargo run --example rtree
+```
+
+Usage example in 3D, with up to 16 entries per node:
+
+```rust
+use space_partitioning::rtree::{BoundingBox, RTree};
+
+fn main() {
+    let mut tree: RTree<f32, 3, 16> = RTree::default();
+    tree.insert(1, BoundingBox::from([0.0..=1.0, 0.0..=1.0, 0.0..=1.0]));
+    tree.insert(2, BoundingBox::from([4.0..=5.0, 4.0..=5.0, 4.0..=5.0]));
+
+    let hits = tree.query_intersects(&BoundingBox::from([0.5..=2.0, 0.5..=2.0, 0.5..=2.0]));
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, 1);
+
+    let nearest = tree.nearest_neighbor([6.0, 6.0, 6.0]).unwrap();
+    assert_eq!(nearest.id, 2);
+}
+```
+
+Rays and other shapes can be queried by implementing `IntersectsWith<BoundingBox<T, N>>` and
+calling `query_intersects_generic()`.
+
+Prefer floating-point coordinates: areas are computed in the coordinate type, so in 3D an `i32`
+tree overflows once the populated space exceeds about 1290 units per side. Nearest-neighbor
+queries also square the distance to the query point, so a far-away point can overflow even in a
+small space. Overflow panics in debug builds, but silently gives wrong results in release builds.
 
 ### QuadTrees
 
@@ -64,4 +115,5 @@ fn main() {
 }
 ```
 
+[R-Tree]: https://en.wikipedia.org/wiki/R-tree
 [Interval Trees]: https://en.wikipedia.org/wiki/Interval_tree
