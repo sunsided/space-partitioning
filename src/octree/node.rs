@@ -15,10 +15,11 @@ pub struct Node {
     /// - the index of the first element if this node is a leaf or
     /// - `free_list::SENTINEL` if neither of which exists.
     ///
-    /// If this node is the first child node and pointed to by
-    /// the free node pointer, all subsequent nodes of the same parent (i.e., the next three nodes).
+    /// If this node is the first child node and pointed to by the free node pointer,
+    /// all subsequent nodes of the same parent (i.e., the next eight nodes) are free as well.
+    /// In that case, this is the index of the next free group of child nodes.
     pub first_child_or_element: free_list::IndexType,
-    /// Stores the number of elements in the leaf or `NODE_INDEX_IS_BRANCH if it this node is
+    /// Stores the number of elements in the leaf or `NODE_IS_BRANCH` if this node is
     /// a branch (i.e., not a leaf).
     pub element_count: NodeElementCountType,
 }
