@@ -8,14 +8,17 @@ Space partitioning algorithms in Rust. A work in progress.
 |---------------|------------|---------------------------|----------------|---------------------------------------------------|---------|
 | Interval tree | 1          | any ordered type          | none           | one overlapping interval (not all)                | no      |
 | QuadTree      | 2          | `i32`                     | fixed up front | box, custom shapes (e.g. rays)                    | yes     |
+| OctTree       | 3          | `i32`                     | fixed up front | box, custom shapes (e.g. rays)                    | yes     |
 | R-Tree        | any        | floats (or wide integers) | none           | box, containment, custom shapes, nearest neighbor | yes     |
 
-For 3D data, use the R-Tree.
+For 3D data, start with the R-Tree. The OctTree can be faster when there are many small objects and
+only a few of them move between queries. The R-Tree copes better with large, overlapping objects.
 
 If most objects move between queries, rebuilding the R-Tree with `RTree::bulk_load()` is usually
 faster than removing and reinserting each entry.
 
-Boxes that only touch at an edge count as intersecting in the R-Tree, but not in the QuadTree.
+Boxes that only touch at an edge count as intersecting in the R-Tree, but not in the QuadTree or
+OctTree.
 
 ## Implemented algorithms
 
@@ -70,6 +73,27 @@ $ cargo run --release --example quadtree
 ```
 
 ![Ray-Box Test in QuadTree](docs/ray-box-test.png)
+
+### OctTrees
+
+The 3D counterpart of the QuadTree: partitions space into eight segments each, and also uses `i32`
+coordinates within fixed bounds.
+
+```rust
+use space_partitioning::octree::{OctRect, OctTree, OctTreeElement, AABB};
+
+fn main() {
+    // Space from 0 to 100 on each axis; at most 8 levels, 16 elements per node, cell size 1.
+    let mut tree = OctTree::new(OctRect::new(0, 0, 0, 100, 100, 100), 8, 16, 1);
+    tree.insert(OctTreeElement::new(1u32, AABB::new(0, 0, 0, 10, 10, 10)))
+        .expect("element is within bounds");
+    tree.insert(OctTreeElement::new(2, AABB::new(40, 40, 40, 50, 50, 50)))
+        .expect("element is within bounds");
+
+    let hits = tree.intersect_aabb(&AABB::new(5, 5, 5, 20, 20, 20));
+    assert_eq!(hits, vec![1]);
+}
+```
 
 ### Interval Trees
 
