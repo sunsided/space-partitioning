@@ -10,3 +10,8 @@ pub use interval_tree::IntervalTree;
 pub use octree::OctTree;
 pub use quadtree::QuadTree;
 pub use rtree::{BoundingBox, DefaultTupleId, DimensionType, Extent, RTree, RTreeEntry};
+
+/// Runs the README examples as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

@@ -11,6 +11,8 @@ const SPACE_MAX: i32 = 1000;
 const QUADTREE_DEPTH: u8 = 8;
 const QUADTREE_BUCKET: u32 = 16;
 const QUADTREE_MIN_CELL: u32 = 1;
+/// The maximum distance an object moves per axis and iteration.
+const MAX_STEP: i32 = 5;
 
 #[derive(Clone, Copy, Debug)]
 struct Rect2D {
@@ -97,7 +99,7 @@ fn criterion_benchmark(c: &mut Criterion) {
     let mut datasets = Vec::with_capacity(sizes.len());
 
     for (index, count) in sizes.iter().enumerate() {
-        datasets.push(build_data(0x2d_c0_u64 + index as u64, *count));
+        datasets.push(build_data(0x2d_c0_u64 + index as u64, *count, 2..50));
     }
 
     let mut insert_group = c.benchmark_group("compare_2d_insert");
@@ -120,6 +122,160 @@ fn criterion_benchmark(c: &mut Criterion) {
         bench_query_quadtree_ray(&mut ray_group, data);
     }
     ray_group.finish();
+
+    // Object size decides how many objects straddle a quadtree cell boundary.
+    let small_datasets: Vec<_> = (0_u64..)
+        .zip(sizes)
+        .map(|(index, count)| build_data(0x2d_c0 + index, count, 1..4))
+        .collect();
+
+    bench_move(c, "compare_2d_move_large_objects", &datasets);
+    bench_move(c, "compare_2d_move_small_objects", &small_datasets);
+}
+
+/// Compares how quickly the trees follow objects that all move between queries.
+fn bench_move(c: &mut Criterion, name: &str, datasets: &[BenchData]) {
+    let mut group = c.benchmark_group(name);
+    for data in datasets {
+        for workload in [Workload::Update, Workload::UpdateAndQuery] {
+            bench_move_rtree(&mut group, data, workload);
+            bench_move_rtree_bulk_load(&mut group, data, workload);
+            bench_move_quadtree(&mut group, data, workload);
+        }
+    }
+
+    group.finish();
+}
+
+/// The work measured after moving every object once.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Workload {
+    /// Only bring the tree up to date.
+    Update,
+    /// Bring the tree up to date, then run all box queries.
+    UpdateAndQuery,
+}
+
+impl Workload {
+    /// Builds the benchmark ID for the given tree and object count.
+    fn id(self, tree: &str, count: usize) -> BenchmarkId {
+        let suffix = match self {
+            Self::Update => "update",
+            Self::UpdateAndQuery => "update_and_query",
+        };
+
+        BenchmarkId::new(format!("{tree}/{suffix}"), count)
+    }
+}
+
+/// Moves every object in an R-tree by removing and reinserting it.
+fn bench_move_rtree(
+    group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
+    data: &BenchData,
+    workload: Workload,
+) {
+    let mut tree = build_rtree(data);
+    let mut current = data.rects.clone();
+    let mut next = moved_rects(&data.rects);
+
+    group.bench_function(workload.id("rtree", data.rects.len()), |b| {
+        b.iter(|| {
+            for (from, to) in current.iter().zip(&next) {
+                assert!(tree.remove(&from.id, &rect_to_rtree_bb(*from)));
+                tree.insert(to.id, rect_to_rtree_bb(*to));
+            }
+            std::mem::swap(&mut current, &mut next);
+
+            if workload == Workload::UpdateAndQuery {
+                black_box(count_rtree_hits(&tree, &data.queries));
+            }
+        });
+    });
+}
+
+/// Moves every object in an R-tree by rebuilding the tree from scratch.
+fn bench_move_rtree_bulk_load(
+    group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
+    data: &BenchData,
+    workload: Workload,
+) {
+    let mut current = data.rects.clone();
+    let mut next = moved_rects(&data.rects);
+
+    group.bench_function(workload.id("rtree_bulk_load", data.rects.len()), |b| {
+        b.iter(|| {
+            let entries = next.iter().map(|rect| (rect.id, rect_to_rtree_bb(*rect)));
+            let tree: RTree<f32, 2, 16, u32> = RTree::bulk_load(entries);
+            std::mem::swap(&mut current, &mut next);
+
+            if workload == Workload::UpdateAndQuery {
+                black_box(count_rtree_hits(&tree, &data.queries));
+            }
+
+            black_box(tree);
+        });
+    });
+}
+
+/// Moves every object in a quadtree by removing and reinserting it, pruning empty cells once.
+fn bench_move_quadtree(
+    group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
+    data: &BenchData,
+    workload: Workload,
+) {
+    let mut tree = build_quadtree(data);
+    let mut current = data.rects.clone();
+    let mut next = moved_rects(&data.rects);
+
+    group.bench_function(workload.id("quadtree", data.rects.len()), |b| {
+        b.iter(|| {
+            for (from, to) in current.iter().zip(&next) {
+                let from = QuadTreeElement::new(from.id, rect_to_quadtree_aabb(*from));
+                assert!(tree.remove(&from));
+                tree.insert(QuadTreeElement::new(to.id, rect_to_quadtree_aabb(*to)))
+                    .expect("clamped rects are within bounds");
+            }
+            tree.cleanup();
+            std::mem::swap(&mut current, &mut next);
+
+            if workload == Workload::UpdateAndQuery {
+                black_box(count_quadtree_hits(&tree, &data.queries));
+            }
+        });
+    });
+}
+
+/// Returns a copy of the objects, each shifted by up to [`MAX_STEP`] units per axis.
+///
+/// The benchmarks alternate between the original and the shifted positions, so that the
+/// workload stays the same no matter how many iterations run.
+fn moved_rects(rects: &[Rect2D]) -> Vec<Rect2D> {
+    let mut rng = StdRng::seed_from_u64(0x30_7e);
+    rects
+        .iter()
+        .map(|rect| Rect2D {
+            center: rect
+                .center
+                .map(|value| value + rng.gen_range(-MAX_STEP..=MAX_STEP)),
+            ..*rect
+        })
+        .collect()
+}
+
+/// Runs all box queries against an R-tree and counts the hits.
+fn count_rtree_hits(tree: &RTree<f32, 2, 16, u32>, queries: &[Rect2D]) -> usize {
+    queries
+        .iter()
+        .map(|query| tree.query_intersects(&rect_to_rtree_bb(*query)).len())
+        .sum()
+}
+
+/// Runs all box queries against a quadtree and counts the hits.
+fn count_quadtree_hits(tree: &QuadTree, queries: &[Rect2D]) -> usize {
+    queries
+        .iter()
+        .map(|query| tree.intersect_aabb(&rect_to_quadtree_aabb(*query)).len())
+        .sum()
 }
 
 fn bench_insert_rtree(
@@ -182,13 +338,7 @@ fn bench_query_rtree(
 ) {
     let tree = build_rtree(data);
     group.bench_function(BenchmarkId::new("rtree", data.rects.len()), |b| {
-        b.iter(|| {
-            let mut hits = 0usize;
-            for query in &data.queries {
-                hits += tree.query_intersects(&rect_to_rtree_bb(*query)).len();
-            }
-            black_box(hits);
-        });
+        b.iter(|| black_box(count_rtree_hits(&tree, &data.queries)));
     });
 }
 
@@ -198,14 +348,7 @@ fn bench_query_quadtree(
 ) {
     let tree = build_quadtree(data);
     group.bench_function(BenchmarkId::new("quadtree", data.rects.len()), |b| {
-        b.iter(|| {
-            let mut hits = 0usize;
-            for query in &data.queries {
-                let aabb = rect_to_quadtree_aabb(*query);
-                hits += tree.intersect_aabb(&aabb).len();
-            }
-            black_box(hits);
-        });
+        b.iter(|| black_box(count_quadtree_hits(&tree, &data.queries)));
     });
 }
 
@@ -264,8 +407,8 @@ fn build_quadtree(data: &BenchData) -> QuadTree {
     tree
 }
 
-fn build_data(seed: u64, count: usize) -> BenchData {
-    let rects = build_rects(seed, count, 2..50);
+fn build_data(seed: u64, count: usize, half_sizes: std::ops::Range<i32>) -> BenchData {
+    let rects = build_rects(seed, count, half_sizes);
     let queries = build_rects(seed ^ 0x77, 256, 25..120);
 
     let rays = build_rays(seed ^ 0x55, 256);

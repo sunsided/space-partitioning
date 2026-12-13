@@ -109,6 +109,9 @@ where
     /// Calculates the area of the box.
     ///
     /// For `N > 2`, this is the N-dimensional hypervolume.
+    ///
+    /// The result is computed in `T` and can overflow for integer types;
+    /// see the [module documentation](crate::rtree#choosing-a-coordinate-type).
     pub fn area(&self) -> T {
         let mut area = T::one();
         for d in 0..N {

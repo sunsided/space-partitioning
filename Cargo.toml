@@ -1,8 +1,9 @@
 [package]
 name = "space-partitioning"
 description = "Space partitioning data structures"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
+rust-version = "1.73"
 keywords = ["space-partitioning", "trees"]
 categories = ["computer-vision", "graphics", "game-development"]
 authors = ["Markus Mayer <widemeadows@gmail.com>"]
